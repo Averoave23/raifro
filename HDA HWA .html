@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Manual Crop Editor</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #15161a;
+    color: #e8e8ea;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+  }
+  header {
+    padding: 10px 20px;
+    background: #1c1d22;
+    border-bottom: 1px solid #2a2b31;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+    color: #f2f2f4;
+    letter-spacing: 0.2px;
+  }
+  .upload-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #9a9ba3;
+    background: #24252b;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  input[type=file] {
+    font-size: 12px;
+    color: #ccc;
+    max-width: 180px;
+  }
+  button {
+    background: #2a2b32;
+    color: #e8e8ea;
+    border: 1px solid #383941;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #34353d; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.primary {
+    background: #d4a72c;
+    border-color: #d4a72c;
+    color: #1a1a1a;
+  }
+  button.primary:hover:not(:disabled) { background: #e0b53a; }
+  main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+  .canvas-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0a0a0c;
+    position: relative;
+    overflow: hidden;
+    background-image:
+      linear-gradient(45deg, #111 25%, transparent 25%),
+      linear-gradient(-45deg, #111 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #111 75%),
+      linear-gradient(-45deg, transparent 75%, #111 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+  }
+  #previewCanvas {
+    max-width: 90%;
+    max-height: 90%;
+    cursor: grab;
+    box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+    touch-action: none;
+    background: #000;
+  }
+  #previewCanvas:active { cursor: grabbing; }
+  .sidebar {
+    width: 280px;
+    background: #1c1d22;
+    border-left: 1px solid #2a2b31;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #6b6c76;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .field label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #9a9ba3;
+    margin-bottom: 8px;
+  }
+  .field label span.val { color: #e8e8ea; font-weight: 600; }
+  .field input[type=range] {
+    width: 100%;
+    accent-color: #d4a72c;
+  }
+  .nav-row { display: flex; gap: 8px; }
+  .nav-row button { flex: 1; }
+  .counter {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e8e8ea;
+  }
+  .filename {
+    font-size: 11px;
+    color: #6b6c76;
+    word-break: break-all;
+    text-align: center;
+    margin-top: 2px;
+  }
+  .empty-state {
+    position: absolute;
+    color: #55565f;
+    font-size: 14px;
+    text-align: center;
+    padding: 40px;
+    max-width: 320px;
+  }
+  .hint {
+    font-size: 11.5px;
+    color: #6b6c76;
+    line-height: 1.6;
+  }
+  .progress-text {
+    font-size: 12px;
+    color: #9a9ba3;
+    align-self: center;
+  }
+  .divider { height: 1px; background: #2a2b31; margin: 2px 0; }
+  .badge {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: #2c2410;
+    color: #d4a72c;
+    margin-right: 6px;
+  }
+  .quality-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  select {
+    background: #24252b;
+    color: #e8e8ea;
+    border: 1px solid #383941;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Manual Crop Editor</h1>
+  <div class="upload-group">
+    Template <input type="file" id="templateInput" accept="image/png">
+  </div>
+  <div class="upload-group">
+    Photos <input type="file" id="photosInput" accept="image/*" multiple>
+  </div>
+  <div style="flex:1"></div>
+  <div class="upload-group">
+    Quality
+    <select id="qualitySelect">
+      <option value="0.95">High (larger file)</option>
+      <option value="0.88" selected>Standard</option>
+      <option value="0.8">Smaller file</option>
+    </select>
+  </div>
+  <span class="progress-text" id="progressText"></span>
+  <button class="primary" id="exportBtn" disabled>Export all (ZIP)</button>
+</header>
+
+<main>
+  <div class="canvas-area">
+    <canvas id="previewCanvas" width="1080" height="1350"></canvas>
+    <div class="empty-state" id="emptyState">
+      Load your template.png and the photos that need manual fixing to get started.
+    </div>
+  </div>
+  <div class="sidebar">
+    <div>
+      <div class="section-label">Position &amp; zoom</div>
+      <div class="field">
+        <label>Zoom <span class="val" id="zoomVal">0%</span></label>
+        <input type="range" id="zoomSlider" min="0" max="1000" value="0" step="1" disabled>
+      </div>
+      <div class="hint">Drag the image to reposition it. Scroll over the image, or use the slider, to zoom.</div>
+    </div>
+    <div class="nav-row">
+      <button id="autoBtn" disabled>Auto-center</button>
+      <button id="resetBtn" disabled>Reset</button>
+    </div>
+    <div class="divider"></div>
+    <div>
+      <div class="counter" id="counterText">No photos loaded</div>
+      <div class="filename" id="filenameText"></div>
+    </div>
+    <div class="nav-row">
+      <button id="prevBtn" disabled>← Previous</button>
+      <button id="nextBtn" disabled>Next →</button>
+    </div>
+    <div class="hint">Shortcuts: ← / → to move between photos.</div>
+    <div class="divider"></div>
+    <div class="hint" id="statusHint"></div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const canvas = document.getElementById('previewCanvas');
+const ctx = canvas.getContext('2d');
+const emptyState = document.getElementById('emptyState');
+const zoomSlider = document.getElementById('zoomSlider');
+const zoomVal = document.getElementById('zoomVal');
+const resetBtn = document.getElementById('resetBtn');
+const autoBtn = document.getElementById('autoBtn');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const exportBtn = document.getElementById('exportBtn');
+const counterText = document.getElementById('counterText');
+const filenameText = document.getElementById('filenameText');
+const progressText = document.getElementById('progressText');
+const qualitySelect = document.getElementById('qualitySelect');
+const statusHint = document.getElementById('statusHint');
+
+const MAX_ZOOM = 4;
+
+let templateImg = null;
+let targetW = 1080, targetH = 1350;
+let photos = [];
+let currentIndex = -1;
+let currentImg = null;
+const imgCache = new Map();
+
+document.getElementById('templateInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  templateImg = await loadImageFromFile(file);
+  targetW = templateImg.naturalWidth;
+  targetH = templateImg.naturalHeight;
+  canvas.width = targetW;
+  canvas.height = targetH;
+  render();
+  checkReady();
+});
+
+document.getElementById('photosInput').addEventListener('change', (e) => {
+  const files = Array.from(e.target.files);
+  photos = files.map(f => ({
+    file: f,
+    zoom: 1,
+    centerX: null, centerY: null,
+    naturalW: null, naturalH: null
+  }));
+  currentIndex = photos.length ? 0 : -1;
+  loadCurrent();
+  checkReady();
+});
+
+function loadImageFromFile(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.src = url;
+  });
+}
+
+function maxCropSize(p) {
+  const targetRatio = targetW / targetH;
+  const imgRatio = p.naturalW / p.naturalH;
+  if (imgRatio > targetRatio) {
+    return { w: p.naturalH * targetRatio, h: p.naturalH };
+  } else {
+    return { w: p.naturalW, h: p.naturalW / targetRatio };
+  }
+}
+
+function currentCropRect(p) {
+  const max = maxCropSize(p);
+  const cropW = max.w / p.zoom;
+  const cropH = max.h / p.zoom;
+  const cx = clamp(p.centerX, cropW / 2, p.naturalW - cropW / 2);
+  const cy = clamp(p.centerY, cropH / 2, p.naturalH - cropH / 2);
+  return { x: cx - cropW / 2, y: cy - cropH / 2, w: cropW, h: cropH };
+}
+
+function clamp(v, lo, hi) {
+  if (hi < lo) return (lo + hi) / 2;
+  return Math.max(lo, Math.min(hi, v));
+}
+
+async function loadCurrent() {
+  if (currentIndex < 0 || currentIndex >= photos.length) {
+    currentImg = null;
+    render();
+    updateUI();
+    return;
+  }
+  const p = photos[currentIndex];
+
+  let img = imgCache.get(p.file);
+  if (!img) {
+    img = await loadImageFromFile(p.file);
+    imgCache.set(p.file, img);
+    if (imgCache.size > 4) {
+      const firstKey = imgCache.keys().next().value;
+      if (firstKey !== p.file) imgCache.delete(firstKey);
+    }
+  }
+  currentImg = img;
+
+  if (p.centerX === null) {
+    p.naturalW = img.naturalWidth;
+    p.naturalH = img.naturalHeight;
+    const suggestion = suggestSmartCenter(img);
+    p.centerX = suggestion.x;
+    p.centerY = suggestion.y;
+    p.zoom = 1;
+  }
+
+  zoomSlider.disabled = false;
+  resetBtn.disabled = false;
+  autoBtn.disabled = false;
+  syncZoomSlider();
+  render();
+  updateUI();
+}
+
+function suggestSmartCenter(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const sw = 64;
+  const sh = Math.round(sw * h / w);
+  const off = document.createElement('canvas');
+  off.width = sw; off.height = sh;
+  const octx = off.getContext('2d');
+  octx.drawImage(img, 0, 0, sw, sh);
+  const data = octx.getImageData(0, 0, sw, sh).data;
+
+  const gray = new Float32Array(sw * sh);
+  for (let i = 0; i < sw * sh; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    gray[i] = 0.299*r + 0.587*g + 0.114*b;
+  }
+
+  let blur = new Float32Array(sw * sh);
+  const radius = 3;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      let sum = 0, count = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = x+dx, ny = y+dy;
+          if (nx >= 0 && nx < sw && ny >= 0 && ny < sh) {
+            sum += gray[ny*sw+nx];
+            count++;
+          }
+        }
+      }
+      blur[y*sw+x] = sum / count;
+    }
+  }
+
+  let totalW = 0, sumX = 0, sumY = 0;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const diff = Math.abs(gray[y*sw+x] - blur[y*sw+x]);
+      const weight = diff * diff;
+      sumX += x * weight;
+      sumY += y * weight;
+      totalW += weight;
+    }
+  }
+
+  if (totalW < 1) {
+    return { x: w/2, y: h/2 };
+  }
+  const nx = sumX / totalW / sw;
+  const ny = sumY / totalW / sh;
+  return { x: nx * w, y: ny * h };
+}
+
+function zoomToSliderValue(zoom) {
+  const t = (zoom - 1) / (MAX_ZOOM - 1);
+  return Math.round(clamp(t, 0, 1) * 1000);
+}
+
+function sliderValueToZoom(val) {
+  const t = val / 1000;
+  return 1 + t * (MAX_ZOOM - 1);
+}
+
+function syncZoomSlider() {
+  const p = photos[currentIndex];
+  if (!p) return;
+  zoomSlider.value = zoomToSliderValue(p.zoom);
+  zoomVal.textContent = Math.round((p.zoom - 1) / (MAX_ZOOM - 1) * 100) + '%';
+}
+
+zoomSlider.addEventListener('input', () => {
+  const p = photos[currentIndex];
+  if (!p) return;
+  p.zoom = sliderValueToZoom(parseInt(zoomSlider.value));
+  zoomVal.textContent = Math.round((p.zoom - 1) / (MAX_ZOOM - 1) * 100) + '%';
+  render();
+});
+
+resetBtn.addEventListener('click', () => {
+  const p = photos[currentIndex];
+  if (!p) return;
+  p.centerX = p.naturalW / 2;
+  p.centerY = p.naturalH / 2;
+  p.zoom = 1;
+  syncZoomSlider();
+  render();
+});
+
+autoBtn.addEventListener('click', () => {
+  const p = photos[currentIndex];
+  if (!p || !currentImg) return;
+  const suggestion = suggestSmartCenter(currentImg);
+  p.centerX = suggestion.x;
+  p.centerY = suggestion.y;
+  render();
+});
+
+prevBtn.addEventListener('click', () => { if (currentIndex > 0) { currentIndex--; loadCurrent(); } });
+nextBtn.addEventListener('click', () => { if (currentIndex < photos.length - 1) { currentIndex++; loadCurrent(); } });
+
+document.addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft') prevBtn.click();
+  if (e.key === 'ArrowRight') nextBtn.click();
+});
+
+let dragging = false;
+let dragStartX = 0, dragStartY = 0;
+let centerStartX = 0, centerStartY = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!currentImg) return;
+  dragging = true;
+  const p = photos[currentIndex];
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  centerStartX = p.centerX;
+  centerStartY = p.centerY;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging || !currentImg) return;
+  const p = photos[currentIndex];
+  const rect = canvas.getBoundingClientRect();
+  const crop = currentCropRect(p);
+  const scale = crop.w / rect.width;
+  const dx = (e.clientX - dragStartX) * scale;
+  const dy = (e.clientY - dragStartY) * scale;
+  p.centerX = centerStartX - dx;
+  p.centerY = centerStartY - dy;
+  render();
+});
+
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+canvas.addEventListener('wheel', (e) => {
+  if (!currentImg) return;
+  e.preventDefault();
+  const p = photos[currentIndex];
+  const step = (MAX_ZOOM - 1) / 40;
+  p.zoom = clamp(p.zoom + (e.deltaY > 0 ? -step : step), 1, MAX_ZOOM);
+  syncZoomSlider();
+  render();
+}, { passive: false });
+
+function render() {
+  ctx.clearRect(0, 0, targetW, targetH);
+  if (currentImg) {
+    const p = photos[currentIndex];
+    const crop = currentCropRect(p);
+    ctx.drawImage(currentImg, crop.x, crop.y, crop.w, crop.h, 0, 0, targetW, targetH);
+  }
+  if (templateImg) {
+    ctx.drawImage(templateImg, 0, 0, targetW, targetH);
+  }
+  emptyState.style.display = (currentImg || templateImg) ? 'none' : 'block';
+}
+
+function updateUI() {
+  if (photos.length === 0) {
+    counterText.textContent = 'No photos loaded';
+    filenameText.textContent = '';
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+    return;
+  }
+  counterText.textContent = `Photo ${currentIndex + 1} of ${photos.length}`;
+  filenameText.textContent = photos[currentIndex].file.name;
+  prevBtn.disabled = currentIndex <= 0;
+  nextBtn.disabled = currentIndex >= photos.length - 1;
+}
+
+function checkReady() {
+  exportBtn.disabled = !(templateImg && photos.length > 0);
+}
+
+exportBtn.addEventListener('click', async () => {
+  exportBtn.disabled = true;
+  const quality = parseFloat(qualitySelect.value);
+  const BATCH_SIZE = 60;
+  const totalBatches = Math.ceil(photos.length / BATCH_SIZE);
+
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = targetW;
+  exportCanvas.height = targetH;
+  const exportCtx = exportCanvas.getContext('2d');
+
+  for (let b = 0; b < totalBatches; b++) {
+    const zip = new JSZip();
+    const start = b * BATCH_SIZE;
+    const end = Math.min(start + BATCH_SIZE, photos.length);
+
+    for (let i = start; i < end; i++) {
+      progressText.textContent = `Exporting ${i + 1}/${photos.length}`;
+      const p = photos[i];
+
+      let img = imgCache.get(p.file);
+      if (!img) img = await loadImageFromFile(p.file);
+
+      if (p.centerX === null) {
+        p.naturalW = img.naturalWidth;
+        p.naturalH = img.naturalHeight;
+        const s = suggestSmartCenter(img);
+        p.centerX = s.x; p.centerY = s.y; p.zoom = 1;
+      }
+
+      const crop = currentCropRect(p);
+      exportCtx.clearRect(0, 0, targetW, targetH);
+      exportCtx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, targetW, targetH);
+      exportCtx.drawImage(templateImg, 0, 0, targetW, targetH);
+
+      const blob = await new Promise(res => exportCanvas.toBlob(res, 'image/jpeg', quality));
+      const baseName = p.file.name.replace(/\.[^.]+$/, '');
+      zip.file(`${baseName}_final.jpg`, blob);
+
+      if (!imgCache.has(p.file)) img = null;
+      await new Promise(r => requestAnimationFrame(r));
+    }
+
+    progressText.textContent = `Packing batch ${b + 1}/${totalBatches}...`;
+    const content = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    const url = URL.createObjectURL(content);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = totalBatches > 1 ? `photos_edited_part${b + 1}.zip` : 'photos_edited.zip';
+    a.click();
+    await new Promise(r => setTimeout(r, 400));
+  }
+
+  progressText.textContent = 'Export complete';
+  exportBtn.disabled = false;
+});
+
+if (photos.length > 100) {
+  statusHint.textContent = 'Large batches export as several ZIP parts to keep the browser responsive.';
+}
+</script>
+
+</body>
+</html>
